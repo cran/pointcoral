@@ -1,0 +1,64 @@
+---
+title: "Gallery"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Gallery}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+```
+
+Outputs made from the two example photos. The code for each is shown below it.
+
+```{r prepare, include=FALSE}
+library(pointcoral)
+example_dir <- system.file("extdata", package = "pointcoral")
+crosswalk <- read_label_crosswalk(file.path(example_dir, "pointcoral_example_crosswalk.csv"))
+points <- read_cpce_folder(example_dir, image_root = example_dir, recursive = FALSE) |>
+  standardize_labels(crosswalk)
+```
+
+## Quality control overlay
+
+<img src="../reference/figures/sample-qc-overlay.jpg" alt="Photoquadrat with numbered CPCe points and their labels." width="100%" />
+
+```{r overlay, eval=FALSE}
+write_qc_overlays(points, image_root = example_dir, out_dir = "qc", label_col = "raw_label")
+```
+
+## Percent cover
+
+<img src="../reference/figures/sample-cover-summary.png" alt="Bar chart of mean cover by major category for the two example photos." width="80%" />
+
+```{r cover}
+summarize_points(points, by = character(), class_col = "major_category")[
+  c("major_category", "n", "percent", "se_percent")
+]
+```
+
+## Point patches
+
+<img src="../reference/figures/sample-patch-contact-sheet.jpg" alt="Twelve square crops centered on CPCe points." width="100%" />
+
+```{r patches, eval=FALSE}
+extract_point_patches(points, image_root = example_dir, out_dir = "patches", patch_size = 224, edge = "pad")
+```
+
+## Sparse masks
+
+<img src="../reference/figures/sample-sparse-mask-preview.png" alt="Colored disks at each CPCe point on a pale background." width="100%" />
+
+```{r masks, eval=FALSE}
+make_sparse_masks(points, image_root = example_dir, out_dir = "masks", radius = 18)
+```
+
+## CPCe output workbooks
+
+```{r raw-tabs}
+read_cpce_output_raw_tabs(file.path(example_dir, "pointcoral_example_cpce_output_raw_tabs.xlsx"))[
+  c("image_name", "point_index", "raw_data", "major_category")
+]
+```

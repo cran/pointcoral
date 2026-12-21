@@ -1,0 +1,93 @@
+---
+title: "Coordinates and quality control"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Coordinates and quality control}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+```
+
+```{r load}
+library(pointcoral)
+example_dir <- system.file("extdata", package = "pointcoral")
+```
+
+## How CPCe stores positions
+
+A `.cpc` file records each point in CPCe units, 15 per pixel of the photo that
+was annotated. The header gives the size of the whole photo in the same units,
+and the next four lines give the annotation border.
+
+```{r header}
+hiw <- read_cpce_file(file.path(example_dir, "HIW_158_W_U-1.cpc"))
+unique(hiw[c(
+  "cpce_header_width", "cpce_header_height", "roi_x_max", "roi_y_max",
+  "image_width", "image_height"
+)])
+```
+
+pointcoral divides each position by the header size and multiplies by the
+size of the photo it finds. A resized copy of the photo therefore still lines
+up. The border is only used to flag points that fall outside it
+(`inside_roi`).
+
+Versions before 0.2.0 scaled by the border. Use `scale_by = "roi"` only to
+reproduce old results.
+
+## Pixel positions
+
+`x_px` and `y_px` count from 0 at the top left corner, the same convention as
+CoralNet and most Python libraries. Valid values run from 0 to width minus 1
+and from 0 to height minus 1.
+
+```{r convert}
+convert_cpce_coords(
+  data.frame(cpce_x = c(0, 50, 100), cpce_y = c(0, 25, 50)),
+  cpce_width = 100, cpce_height = 50, image_width = 1000, image_height = 500
+)
+```
+
+Add 1 when you index an R matrix with them.
+
+## Matching photos
+
+`match_images()` and `read_cpce_folder(image_root = ...)` find photos by file
+name, so old Windows paths stored in the `.cpc` files do not matter. Two photos
+with the same file name in different folders are ambiguous. pointcoral warns
+and uses the first one, so rename them before analysis.
+
+## Validation
+
+```{r validate}
+points <- read_cpce_folder(example_dir, image_root = example_dir, recursive = FALSE)
+validate_points(points)
+```
+
+`validate_points()` reports
+
+- missing labels, coordinates, photos, or photo sizes
+- repeated point numbers within a photo
+- points outside the photo or outside the CPCe border
+- photos whose shape differs from the CPCe header by more than 1 percent,
+  which usually means a cropped, rotated, or wrong photo
+- missing site or transect information
+
+It only reports problems. Nothing is removed.
+
+## Overlays
+
+```{r overlay, out.width="100%", fig.alt="Photoquadrat with numbered CPCe points and their labels drawn on top."}
+one <- points[points$image_id == "HIW_158_W_U-1", ]
+plot_points_on_image(
+  one$image_path[1], one,
+  label_col = "raw_label", point_size = 6
+)
+```
+
+Check points near each edge and a few points on features you can identify.
+If the whole pattern is shifted, stretched, or mirrored, the photo or the
+coordinate space is wrong.

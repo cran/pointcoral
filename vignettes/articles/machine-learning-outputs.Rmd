@@ -1,0 +1,134 @@
+---
+title: "Machine learning outputs"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Machine learning outputs}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+```
+
+pointcoral turns expert point annotations into training data. It does not
+train models. This article uses the bundled example.
+
+```{r prepare}
+library(pointcoral)
+
+example_dir <- system.file("extdata", package = "pointcoral")
+crosswalk <- read_label_crosswalk(file.path(example_dir, "pointcoral_example_crosswalk.csv"))
+
+points <- read_cpce_folder(example_dir, image_root = example_dir, recursive = FALSE) |>
+  add_image_metadata(pattern = "^(.*)-([0-9]+)$", fields = c("transect", "frame")) |>
+  standardize_labels(crosswalk)
+```
+
+## Choose the label
+
+`raw_label`, `full_label`, `major_category`, and `ml_class` are all available.
+Broad classes give more examples per class and less taxonomic detail. Fix the
+class scheme before you train.
+
+```{r balance}
+qc_label_summary(points, label_col = "ml_class") |> head(8)
+```
+
+## Split by transect
+
+Points from one photo share light, camera, and scene, and neighboring photos
+on a transect often overlap. Splitting by transect keeps all of them on one
+side.
+
+```{r split}
+points_split <- split_ml_points(
+  points,
+  split_by = "transect",
+  train = 0.5, val = 0, test = 0.5,
+  seed = 10
+)
+unique(points_split[c("transect", "split")])
+```
+
+`split_ml_points()` warns when a split gets no transects or when a class is
+missing from the validation or test set. The class counts per split are
+stored in `attr(points_split, "split_check")`.
+
+## Point tables and class IDs
+
+```{r labels}
+ml_points <- make_ml_points(points_split, class_col = "ml_class")
+head(ml_points[c("image_id", "x_px", "y_px", "label", "class_id", "split")])
+
+out <- tempfile("pointcoral-ml-")
+paths <- write_ml_points_csv(ml_points, out)
+basename(unlist(paths))
+```
+
+Class IDs come from the crosswalk when it has them. Otherwise they follow the
+sorted labels in your data, which can change from one dataset to the next.
+Save `class_lookup.csv` and pass it back so every export uses the same IDs.
+
+```{r lookup}
+lookup <- read.csv(paths$class_lookup)
+same <- make_ml_points(points_split, class_col = "ml_class", class_lookup = lookup)
+identical(same$class_id, ml_points$class_id)
+```
+
+## Patches
+
+`extract_point_patches()` crops a square around each point and files it by
+split and class. Points near an edge are skipped, or padded with black when
+`edge = "pad"`.
+
+```{r patches}
+patches <- extract_point_patches(
+  points_split[1:4, ],
+  image_root = example_dir,
+  out_dir = tempfile("pointcoral-patches-"),
+  patch_size = 64,
+  class_col = "ml_class",
+  edge = "pad"
+)
+patches[c("image_id", "point_id", "label", "split")]
+```
+
+<img src="../reference/figures/sample-patch-contact-sheet.jpg" alt="Twelve square crops centered on CPCe points, each labeled with its class." width="100%" />
+
+Patch size is in pixels, so it only covers the same area of reef when the
+photos share a scale.
+
+## Sparse masks
+
+`make_sparse_masks()` writes an 8 bit PNG for each photo. Pixels within
+`radius` of a point get that point's class ID, and every other pixel gets
+`ignore_index` (255), which the loss function should skip.
+
+```{r masks}
+masks <- make_sparse_masks(
+  points_split[points_split$image_id == "HIW_158_W_U-1", ],
+  image_root = example_dir,
+  out_dir = tempfile("pointcoral-masks-"),
+  radius = 3,
+  class_col = "ml_class"
+)
+masks[c("image_id", "n_points", "n_conflict_pixels")]
+```
+
+<img src="../reference/figures/sample-sparse-mask-preview.png" alt="Colored disks at each CPCe point on a pale background." width="100%" />
+
+Where disks overlap, a pixel takes the class of the nearest point.
+`n_conflict_pixels` counts pixels close to points of different classes. Class
+IDs must be between 0 and 255 and must differ from `ignore_index`.
+
+## CoralNet
+
+`export_coralnet_points()` writes the `Name`, `Row`, and `Column` positions and
+the raw CPCe code as `Label`, ready for a CoralNet annotation upload. Every code
+must already exist in the CoralNet labelset.
+
+```{r coralnet}
+csv <- export_coralnet_points(points, tempfile("pointcoral-coralnet-"))
+head(read.csv(csv), 3)
+```

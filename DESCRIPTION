@@ -1,8 +1,10 @@
 Package: pointcoral
 Title: Local Point-Count Processing for Coral Photoquadrats
-Version: 0.1.0
+Version: 0.2.0
 Authors@R: 
-    person("Elvin", "Cordero", email = "elvin.cordero@seamountgeo.com", role = c("aut", "cre"))
+    person("Elvin", "Cordero", email = "elvin.cordero@seamountgeo.com",
+           role = c("aut", "cre"),
+           comment = c(ORCID = "0009-0003-8025-283X"))
 Description: Imports Coral Point Count with Excel extensions (CPCe)
     point-count annotations and related exported tables, standardizes labels
     with a user-supplied crosswalk, creates ecological cover summaries, writes
@@ -13,21 +15,28 @@ Description: Imports Coral Point Count with Excel extensions (CPCe)
     and Gill (2006) "Coral Point Count with Excel extensions (CPCe): A Visual
     Basic program for the determination of coral and substrate coverage using
     random point count methodology" <doi:10.1016/j.cageo.2005.11.009>.
+    An application to dense benthic mapping of mesophotic coral ecosystems
+    is described by Cordero and Sherman (2026) <doi:10.3390/jmse14232318>.
 License: MIT + file LICENSE
-URL: https://github.com/el-cordero/pointcoral
+URL: https://el-cordero.github.io/pointcoral/,
+        https://github.com/el-cordero/pointcoral
 BugReports: https://github.com/el-cordero/pointcoral/issues
 Encoding: UTF-8
-RoxygenNote: 7.3.3
+Language: en-US
 Depends: R (>= 4.1)
-Imports: cli, dplyr, fs, janitor, magick, png, purrr, readr, readxl,
-        rlang, stringr, tibble
-Suggests: devtools, glue, knitr, rmarkdown, roxygen2, styler, testthat
-        (>= 3.0.0), tidyr, writexl
+Imports: cli, dplyr, fs, graphics, grDevices, janitor, magick, png,
+        purrr, readr, readxl, rlang, stats, stringr, tibble, tools,
+        utils
+Suggests: knitr, rmarkdown, testthat (>= 3.0.0)
 VignetteBuilder: knitr
 Config/testthat/edition: 3
+Config/Needs/website: pkgdown
+Config/Needs/coverage: covr
+Config/roxygen2/version: 8.1.0
 NeedsCompilation: no
-Packaged: 2026-06-12 10:33:53 UTC; ec
-Author: Elvin Cordero [aut, cre]
+Packaged: 2026-12-21 15:31:50 UTC; rcw-015e4mvdvizsw9dcrtb62ce3
+Author: Elvin Cordero [aut, cre] (ORCID:
+    <https://orcid.org/0009-0003-8025-283X>)
 Maintainer: Elvin Cordero <elvin.cordero@seamountgeo.com>
 Repository: CRAN
-Date/Publication: 2026-06-19 11:50:02 UTC
+Date/Publication: 2026-12-21 16:30:02 UTC

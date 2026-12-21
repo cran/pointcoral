@@ -1,110 +1,90 @@
-## ----include = FALSE----------------------------------------------------------
+## ----setup, include=FALSE-----------------------------------------------------
 knitr::opts_chunk$set(
   collapse = TRUE,
-  comment = "#>"
+  comment = "#>",
+  fig.width = 7,
+  fig.height = 4,
+  dpi = 110,
+  fig.align = "center"
 )
 
-## ----setup--------------------------------------------------------------------
+## ----load---------------------------------------------------------------------
 library(pointcoral)
-library(dplyr)
-
-## ----import-------------------------------------------------------------------
 example_dir <- system.file("extdata", package = "pointcoral")
 
+## ----import-------------------------------------------------------------------
 points_raw <- read_cpce_folder(
-  path = example_dir,
+  example_dir,
   image_root = example_dir,
   recursive = FALSE
 )
+nrow(points_raw)
 
-dplyr::glimpse(points_raw)
+knitr::kable(head(points_raw[c(
+  "image_id", "site", "depth_m", "point_id", "cpce_x", "cpce_y", "x_px", "y_px", "raw_label"
+)], 5))
 
-## ----match--------------------------------------------------------------------
-points_raw <- match_images(points_raw, image_root = example_dir)
-
-## ----bare---------------------------------------------------------------------
-validate_points(points_raw)
-summarize_images(points_raw)
-
-points_split_raw <- split_ml_points(points_raw, split_by = "image", seed = 1)
-ml_points_raw <- make_ml_points(points_split_raw)
-
-dplyr::count(ml_points_raw, label, class_id, sort = TRUE)
-
-## ----crosswalk----------------------------------------------------------------
-crosswalk_path <- system.file(
-  "extdata", "pointcoral_example_crosswalk.csv",
-  package = "pointcoral"
-)
-
-crosswalk <- read_label_crosswalk(crosswalk_path)
-dplyr::glimpse(crosswalk)
-
-## ----check--------------------------------------------------------------------
-check_crosswalk(points_raw, crosswalk)
-
-## ----standardize--------------------------------------------------------------
-points_clean <- standardize_labels(
+## ----metadata-----------------------------------------------------------------
+points_raw <- add_image_metadata(
   points_raw,
-  crosswalk,
-  unknown_action = "warn"
+  pattern = "^(.*)-([0-9]+)$",
+  fields = c("transect", "frame")
 )
+unique(points_raw[c("image_id", "site", "transect")])
 
-points_clean |>
-  count(raw_label, full_label, label_class, major_category, class_id, sort = TRUE)
+## ----metadata-table, eval=FALSE-----------------------------------------------
+# points_raw <- add_image_metadata(points_raw, metadata = "image_metadata.csv")
 
 ## ----validate-----------------------------------------------------------------
-validate_points(points_clean)
+validate_points(points_raw)
 
-## ----summarize----------------------------------------------------------------
-summarize_images(points_clean, class_col = "major_category")
-summarize_transects(points_clean, class_col = "major_category")
-summarize_sites(points_clean, class_col = "major_category")
+## ----overlay, out.width="100%", fig.alt="Photoquadrat with numbered CPCe points and their labels drawn on top."----
+one_image <- points_raw[points_raw$image_id == "H_211_E_U-1", ]
+plot_points_on_image(
+  one_image$image_path[1], one_image,
+  label_col = "raw_label", point_size = 6
+)
 
-summarize_images(points_clean, class_col = "clean_label")
+## ----crosswalk----------------------------------------------------------------
+crosswalk <- read_label_crosswalk(
+  file.path(example_dir, "pointcoral_example_crosswalk.csv")
+)
+check_crosswalk(points_raw, crosswalk) |> dplyr::count(issue_type)
 
-## ----ml-----------------------------------------------------------------------
-points_split <- split_ml_points(points_clean, split_by = "image", seed = 1)
+points <- standardize_labels(points_raw, crosswalk)
+knitr::kable(head(points[c("raw_label", "full_label", "major_category", "class_id")], 5))
+
+## ----images-------------------------------------------------------------------
+image_cover <- summarize_images(points, class_col = "major_category")
+knitr::kable(head(image_cover, 6), digits = 1)
+
+## ----sites--------------------------------------------------------------------
+site_cover <- summarize_sites(points, class_col = "major_category")
+cols <- c("site", "major_category", "n_units", "percent", "se_percent")
+knitr::kable(head(site_cover[cols], 6), digits = 1)
+
+## ----split--------------------------------------------------------------------
+points_split <- split_ml_points(
+  points,
+  split_by = "transect",
+  train = 0.5, val = 0, test = 0.5,
+  seed = 10
+)
 ml_points <- make_ml_points(points_split, class_col = "ml_class")
+table(ml_points$split)
 
-out_dir <- tempfile("pointcoral-vignette-")
-dir.create(out_dir)
-
-write_ml_points_csv(ml_points, file.path(out_dir, "ml"))
-
-## ----patches, eval = FALSE----------------------------------------------------
-# extract_point_patches(
-#   points_split,
-#   image_root = example_dir,
-#   out_dir = file.path(out_dir, "patches"),
-#   patch_size = 224,
-#   class_col = "ml_class",
-#   edge = "skip"
-# )
-
-## ----masks, eval = FALSE------------------------------------------------------
-# make_sparse_masks(
-#   points_split,
-#   image_root = example_dir,
-#   out_dir = file.path(out_dir, "sparse_masks"),
-#   radius = 3
-# )
-
-## ----qc, eval = FALSE---------------------------------------------------------
-# write_qc_overlays(
-#   points_split,
-#   image_root = example_dir,
-#   out_dir = file.path(out_dir, "qc"),
-#   label_col = "ml_class"
-# )
-
-## ----wrapper, eval = FALSE----------------------------------------------------
-# run_pointcoral(
-#   cpce_dir = example_dir,
-#   image_root = example_dir,
-#   out_dir = file.path(out_dir, "outputs"),
-#   make_patches = TRUE,
-#   make_masks = TRUE,
-#   make_qc = TRUE
-# )
+## ----wrapper------------------------------------------------------------------
+out_dir <- tempfile("pointcoral-")
+result <- run_pointcoral(
+  cpce_dir = example_dir,
+  image_root = example_dir,
+  out_dir = out_dir,
+  crosswalk_path = file.path(example_dir, "pointcoral_example_crosswalk.csv"),
+  recursive = FALSE,
+  make_patches = FALSE,
+  make_qc = FALSE,
+  metadata = unique(points_raw[c("image_id", "transect")]),
+  train = 0.5, val = 0, test = 0.5
+)
+list.files(out_dir, recursive = TRUE)
 
